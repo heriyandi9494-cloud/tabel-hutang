@@ -11,12 +11,14 @@
   form { margin-bottom: 15px; display: flex; flex-wrap: wrap; gap: 5px; }
   form input, form button { padding: 8px; font-size: 14px; }
   form input { flex: 1; min-width: 100px; }
-  #totalHutangCard { margin-bottom: 15px; padding: 10px; background-color: #f40505; font-weight: bold; font-size: 16px; border-radius: 5px; }
+  #totalHutangCard, #totalBayarCard { margin-bottom: 15px; padding: 10px; font-weight: bold; font-size: 16px; border-radius: 5px; }
+  #totalHutangCard { background-color: #f40505; color: white; }
+  #totalBayarCard { background-color: #08f427; color: white; }
   #resetButton { margin-bottom: 15px; padding: 8px 12px; font-size: 14px; background-color: #f60606; color: white; border: none; border-radius: 5px; cursor: pointer; }
   table { width: 100%; border-collapse: collapse; }
   th, td { border: 1px solid #000; padding: 8px; text-align: center; font-size: 14px; }
-  .lunas { background-color: #08f427; } 
-  .belum { background-color: #f60418; } 
+  .lunas { background-color: #08f427; color: #000; } 
+  .belum { background-color: #f60418; color: #fff; } 
   input[type="checkbox"] { width: 25px; height: 25px; cursor: pointer; }
 
   @media screen and (max-width: 600px) {
@@ -39,7 +41,8 @@
 
 <h2>𝐃𝐀𝐅𝐓𝐀𝐑 𝐘𝐀𝐍𝐆 𝐁𝐄𝐑𝐇𝐔𝐓𝐀𝐍𝐆</h2>
 
-<div id="totalHutangCard">𝐓𝐨𝐭𝐚𝐥 𝐇𝐮𝐭𝐚𝐧𝐠: 𝐑𝐩 0</div>
+<div id="totalHutangCard">𝐓𝐨𝐭𝐚𝐥 𝐇𝐮𝐭𝐚𝐧𝐠: Rp 0</div>
+<div id="totalBayarCard">𝐓𝐨𝐭𝐚𝐥 𝐒𝐮𝐝𝐚𝐡 𝐁𝐚𝐲𝐚𝐫: Rp 0</div>
 <button id="resetButton">𝐑𝐞𝐬𝐞𝐭 𝐀𝐥𝐥 𝐃𝐚𝐭𝐚</button>
 
 <form id="hutangForm">
@@ -80,10 +83,12 @@ const db = firebase.database();
 
 let counter = 1;
 let totalHutang = 0;
+let totalBayar = 0;
 let displayedKeys = new Set();
 
-function updateTotalHutang() {
+function updateCards() {
   document.getElementById('totalHutangCard').innerText = `Total Hutang: Rp ${totalHutang}`;
+  document.getElementById('totalBayarCard').innerText = `Total Sudah Bayar: Rp ${totalBayar}`;
 }
 
 function addRowToTable(data, key) {
@@ -108,29 +113,66 @@ function addRowToTable(data, key) {
   checkbox.type = "checkbox";
   checkbox.checked = data.status === "Lunas";
 
-  if(data.status === "Lunas") totalHutang += parseInt(data.harga);
-  updateTotalHutang();
+  // Hitung awal
+  const hargaInt = parseInt(data.harga);
+  if(data.status === "Lunas") totalBayar += hargaInt;
+  else totalHutang += hargaInt;
+  updateCards();
 
   checkbox.addEventListener('change', () => {
-    data.status = checkbox.checked ? "Lunas" : "Belum Bayar";
+    if(checkbox.checked) {
+      data.status = "Lunas";
+      totalHutang -= hargaInt;
+      totalBayar += hargaInt;
+    } else {
+      data.status = "Belum Bayar";
+      totalHutang += hargaInt;
+      totalBayar -= hargaInt;
+    }
+
     keteranganCell.innerText = data.status;
     keteranganCell.classList.toggle('lunas', checkbox.checked);
     keteranganCell.classList.toggle('belum', !checkbox.checked);
 
-    totalHutang += checkbox.checked ? parseInt(data.harga) : -parseInt(data.harga);
-    updateTotalHutang();
-
-    // Update data di Firebase dengan key yang sama
+    updateCards();
     db.ref('hutang/' + key).set(data);
   });
 
   aksiCell.appendChild(checkbox);
+  
+ // Tombol Hapus
+  const deleteBtn = document.createElement('button');
+  deleteBtn.innerText = "Hapus";
+  deleteBtn.style.marginLeft = "5px";
+  deleteBtn.style.backgroundColor = "#f60606";
+  deleteBtn.style.color = "white";
+  deleteBtn.style.border = "none";
+  deleteBtn.style.padding = "5px 8px";
+  deleteBtn.style.cursor = "pointer";
+  deleteBtn.style.borderRadius = "4px";
+
+  deleteBtn.addEventListener('click', () => {
+    if(confirm("Apakah Anda yakin ingin menghapus data ini?")) {
+      // Update total sebelum dihapus
+      if(data.status === "Lunas") totalBayar -= hargaInt;
+      else totalHutang -= hargaInt;
+      updateCards();
+
+      db.ref('hutang/' + key).remove().then(() => {
+        row.remove(); // Hapus baris dari tabel
+        displayedKeys.delete(key);
+      });
+    }
+  });
+
+  aksiCell.appendChild(deleteBtn);
 }
 
 // Load data dari Firebase
 function loadData() {
   counter = 1;
   totalHutang = 0;
+  totalBayar = 0;
   displayedKeys.clear();
   const tbody = document.getElementById('hutangTable').getElementsByTagName('tbody')[0];
   tbody.innerHTML = "";
@@ -154,7 +196,6 @@ document.getElementById('hutangForm').addEventListener('submit', function(e) {
   const harga = document.getElementById('harga').value;
   const data = { nama, cemilan, harga, tanggal, status: "Belum Bayar" };
 
-  // Simpan ke Firebase dan ambil key
   const newKey = db.ref('hutang').push().key;
   db.ref('hutang/' + newKey).set(data).then(() => {
     addRowToTable(data, newKey);
