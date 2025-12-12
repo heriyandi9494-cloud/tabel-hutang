@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data Hutang Mobile-Friendly</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+  body { font-family: Arial, sans-serif; padding: 10px; }
+  form { margin-bottom: 15px; display: flex; flex-wrap: wrap; gap: 5px; }
+  form input, form button { padding: 8px; font-size: 14px; }
+  form input { flex: 1; min-width: 100px; }
+  #totalHutangCard { margin-bottom: 15px; padding: 10px; background-color: #f40505; font-weight: bold; font-size: 16px; border-radius: 5px; }
+  #resetButton { margin-bottom: 15px; padding: 8px 12px; font-size: 14px; background-color: #f60606; color: white; border: none; border-radius: 5px; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #000; padding: 8px; text-align: center; font-size: 14px; }
+  .lunas { background-color: #08f427; } 
+  .belum { background-color: #f60418; } 
+  input[type="checkbox"] { width: 25px; height: 25px; cursor: pointer; }
+
+  @media screen and (max-width: 600px) {
+    table, thead, tbody, th, td, tr { display: block; }
+    thead { display: none; }
+    tr { margin-bottom: 10px; border: 1px solid #ccc; padding: 5px; border-radius: 5px; }
+    td { border: none; border-bottom: 1px solid #eee; position: relative; padding-left: 50%; text-align: left; }
+    td::before { position: absolute; left: 10px; width: 45%; white-space: nowrap; font-weight: bold; }
+    td:nth-of-type(1)::before { content: "No"; }
+    td:nth-of-type(2)::before { content: "Tanggal"; }
+    td:nth-of-type(3)::before { content: "Nama"; }
+    td:nth-of-type(4)::before { content: "Cemilan"; }
+    td:nth-of-type(5)::before { content: "Harga"; }
+    td:nth-of-type(6)::before { content: "Keterangan"; }
+    td:nth-of-type(7)::before { content: "Aksi"; text-align: left; }
+  }
+</style>
+</head>
+<body>
+
+<h2>𝐃𝐀𝐅𝐓𝐀𝐑 𝐘𝐀𝐍𝐆 𝐁𝐄𝐑𝐇𝐔𝐓𝐀𝐍𝐆</h2>
+
+<div id="totalHutangCard">𝐓𝐨𝐭𝐚𝐥 𝐇𝐮𝐭𝐚𝐧𝐠: 𝐑𝐩 0</div>
+<button id="resetButton">𝐑𝐞𝐬𝐞𝐭 𝐀𝐥𝐥 𝐃𝐚𝐭𝐚</button>
+
+<form id="hutangForm">
+  <input type="date" id="tanggal" placeholder="Tanggal">
+  <input type="text" id="nama" placeholder="Nama" required>
+  <input type="text" id="cemilan" placeholder="Cemilan" required>
+  <input type="number" id="harga" placeholder="Harga" required>
+  <button type="submit">𝐓𝐚𝐦𝐛𝐚𝐡 𝐃𝐚𝐭𝐚</button>
+</form>
+
+<table id="hutangTable">
+  <thead>
+    <tr>
+      <th>𝐍𝐎</th>
+      <th>𝐓𝐀𝐍𝐆𝐆𝐀𝐋</th>
+      <th>𝐍𝐀𝐌𝐀</th>
+      <th>𝐂𝐄𝐌𝐈𝐋𝐀𝐍</th>
+      <th>𝐇𝐀𝐑𝐆𝐀</th>
+      <th>𝐊𝐄𝐓𝐄𝐑𝐀𝐍𝐆𝐀𝐍</th>
+      <th>𝐀𝐊𝐒𝐈</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCVdKgOBB6sCOSIoSQKWMgeXX7QSYNqvCg",
+  authDomain: "datahutang-c7b26.firebaseapp.com",
+  projectId: "datahutang-c7b26",
+  storageBucket: "datahutang-c7b26.firebasestorage.app",
+  messagingSenderId: "297334365094",
+  appId: "1:297334365094:web:1e7cc5cf4021c3c3544d67",
+  measurementId: "G-E69WV5KRT7"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+let counter = 1;
+let totalHutang = 0;
+let displayedKeys = new Set();
+
+function updateTotalHutang() {
+  document.getElementById('totalHutangCard').innerText = `Total Hutang: Rp ${totalHutang}`;
+}
+
+function addRowToTable(data, key) {
+  if(displayedKeys.has(key)) return;
+  displayedKeys.add(key);
+
+  const table = document.getElementById('hutangTable').getElementsByTagName('tbody')[0];
+  const row = table.insertRow();
+
+  row.insertCell(0).innerText = counter++;
+  row.insertCell(1).innerText = data.tanggal;
+  row.insertCell(2).innerText = data.nama;
+  row.insertCell(3).innerText = data.cemilan;
+  row.insertCell(4).innerText = data.harga;
+
+  const keteranganCell = row.insertCell(5);
+  keteranganCell.innerText = data.status;
+  keteranganCell.classList.add(data.status === "Lunas" ? "lunas" : "belum");
+
+  const aksiCell = row.insertCell(6);
+  const checkbox = document.createElement('input');
+  checkbox.type = "checkbox";
+  checkbox.checked = data.status === "Lunas";
+
+  if(data.status === "Lunas") totalHutang += parseInt(data.harga);
+  updateTotalHutang();
+
+  checkbox.addEventListener('change', () => {
+    data.status = checkbox.checked ? "Lunas" : "Belum Bayar";
+    keteranganCell.innerText = data.status;
+    keteranganCell.classList.toggle('lunas', checkbox.checked);
+    keteranganCell.classList.toggle('belum', !checkbox.checked);
+
+    totalHutang += checkbox.checked ? parseInt(data.harga) : -parseInt(data.harga);
+    updateTotalHutang();
+
+    // Update data di Firebase dengan key yang sama
+    db.ref('hutang/' + key).set(data);
+  });
+
+  aksiCell.appendChild(checkbox);
+}
+
+// Load data dari Firebase
+function loadData() {
+  counter = 1;
+  totalHutang = 0;
+  displayedKeys.clear();
+  const tbody = document.getElementById('hutangTable').getElementsByTagName('tbody')[0];
+  tbody.innerHTML = "";
+
+  db.ref('hutang').once('value', snapshot => {
+    snapshot.forEach(childSnapshot => {
+      addRowToTable(childSnapshot.val(), childSnapshot.key);
+    });
+  });
+}
+
+loadData();
+
+// Form submit
+document.getElementById('hutangForm').addEventListener('submit', function(e) {
+  e.preventDefault();
+  const tanggalInput = document.getElementById('tanggal').value;
+  const tanggal = tanggalInput ? tanggalInput : new Date().toISOString().split('T')[0];
+  const nama = document.getElementById('nama').value;
+  const cemilan = document.getElementById('cemilan').value;
+  const harga = document.getElementById('harga').value;
+  const data = { nama, cemilan, harga, tanggal, status: "Belum Bayar" };
+
+  // Simpan ke Firebase dan ambil key
+  const newKey = db.ref('hutang').push().key;
+  db.ref('hutang/' + newKey).set(data).then(() => {
+    addRowToTable(data, newKey);
+  });
+
+  document.getElementById('hutangForm').reset();
+});
+
+// Reset all data
+document.getElementById('resetButton').addEventListener('click', () => {
+  if(confirm("Apakah Anda yakin ingin menghapus semua data?")) {
+    db.ref('hutang').remove().then(() => {
+      loadData();
+      alert("Semua data berhasil dihapus!");
+    });
+  }
+});
+</script>
+
+</body>
+</html>
